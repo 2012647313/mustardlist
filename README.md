@@ -1,8 +1,12 @@
-# Mustardlist
+<p align="center">
+  <img src="assets/icon/mustardlist-icon.png" alt="Mustardlist logo" width="160">
+</p>
+
+<h1 align="center">Mustardlist</h1>
 
 Mustardlist is a native, offline-first desktop todo application inspired by the early Wunderlist interface. It uses Rust for the entire application, eframe/egui for the interface, and a bundled SQLite database for durable local storage.
 
-![Mustardlist design reference](docs/reference-notes.svg)
+![Mustardlist desktop app](docs/mustardlist-screenshot.png)
 
 ## Features
 
@@ -46,3 +50,7 @@ cargo build --release
 ```
 
 The project intentionally uses `rusqlite`'s `bundled` feature so installed builds do not depend on a system SQLite library.
+
+## License
+
+Mustardlist is available under the [MIT License](LICENSE).
