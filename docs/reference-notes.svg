@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560">
+  <defs>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#86bfd2"/><stop offset=".48" stop-color="#5e9cac"/><stop offset="1" stop-color="#285b68"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#4d9ec5"/><stop offset="1" stop-color="#2a7198"/></linearGradient>
+  </defs>
+  <rect width="960" height="560" rx="8" fill="url(#water)"/>
+  <path d="M240 0 H960 V250 C820 205 700 235 580 190 C460 150 360 225 240 180 Z" fill="#a9d2dc" opacity=".42"/>
+  <path d="M240 190 L330 90 L430 185 L535 75 L640 180 L750 95 L860 185 L960 105 V310 H240 Z" fill="#b3653b" opacity=".8"/>
+  <path d="M240 255 C420 220 565 285 730 245 C820 225 900 250 960 232 V560 H240 Z" fill="#2f7180" opacity=".62"/>
+  <rect width="240" height="560" fill="#f3f4f4"/>
+  <rect x="0" width="240" height="42" fill="#fafafa"/>
+  <text x="82" y="27" fill="#858b8f" font-family="sans-serif" font-size="15" font-weight="600">Mustardlist</text>
+  <rect y="42" width="240" height="38" fill="url(#blue)"/>
+  <g fill="#3e4244" font-family="sans-serif" font-size="13" font-weight="600">
+    <text x="14" y="66" fill="#fff">▣  Inbox</text><text x="14" y="104">★  Starred</text><text x="14" y="142">▦  Today</text>
+    <text x="14" y="180">✓  Completed</text><text x="14" y="218">☰  Shopping</text><text x="14" y="256">☰  Work</text>
+    <text x="14" y="294">☰  Vacation to Paris</text><text x="14" y="332">☰  Wish List</text>
+  </g>
+  <rect x="256" y="15" width="688" height="40" rx="3" fill="#0a3447" opacity=".72"/>
+  <text x="270" y="40" fill="#d4e1e6" font-family="sans-serif" font-size="13">Add a task to Inbox…</text>
+  <g fill="#f7f8f7" stroke="#576b72" stroke-opacity=".3">
+    <rect x="256" y="66" width="688" height="38" rx="2"/><rect x="256" y="108" width="688" height="38" rx="2"/>
+    <rect x="256" y="150" width="688" height="38" rx="2"/><rect x="256" y="192" width="688" height="38" rx="2"/>
+  </g>
+  <g fill="#363a3c" font-family="sans-serif" font-size="14" font-weight="600">
+    <text x="296" y="91">Pick up Jeff's Prescription</text><text x="296" y="133">Order more formula from Amazon</text>
+    <text x="296" y="175">Ask Mom to Babysit Tom</text><text x="296" y="217">Make a doctors appointment</text>
+  </g>
+</svg>
