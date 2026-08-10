@@ -6,7 +6,11 @@
 
 Mustardlist is a native, offline-first desktop todo application inspired by the early Wunderlist interface. It uses Rust for the entire application, eframe/egui for the interface, and a bundled SQLite database for durable local storage.
 
-![Mustardlist desktop app](docs/mustardlist-screenshot.png)
+## Screenshots
+
+![Mustardlist inbox](docs/mustardlist-inbox.png)
+
+![Mustardlist background picker](docs/mustardlist-background-picker.png)
 
 ## Features
 
