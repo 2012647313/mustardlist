@@ -5,6 +5,17 @@ edition = "2024"
 description = "A calm, offline-first desktop todo list inspired by classic Wunderlist"
 license = "MIT"
 
+[package.metadata.packager]
+before-packaging-command = "cargo build --release"
+product-name = "Mustardlist"
+identifier = "com.mustardlist.desktop"
+out-dir = "dist"
+icons = [
+    "assets/icon/mustardlist-icon.png",
+    "assets/icon/Mustardlist.icns",
+]
+license-file = "LICENSE"
+
 [dependencies]
 directories = "6.0"
 eframe = "0.36.1"
