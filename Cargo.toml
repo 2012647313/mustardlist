@@ -1,6 +1,6 @@
 [package]
 name = "mustardlist"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 description = "A calm, offline-first desktop todo list inspired by classic Wunderlist"
 license = "MIT"
