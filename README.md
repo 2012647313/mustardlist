@@ -25,8 +25,9 @@ The current release is available for Apple Silicon Macs.
 - Add, complete, star, edit, search, and delete tasks
 - Due-date presets, notes, and subtasks in an optional detail drawer
 - Create, rename, and delete custom lists
+- Single local account with an Argon2-hashed password lock, lock now, and password change
 - Automatic local persistence with SQLite migrations and foreign-key integrity
-- No accounts, synchronization, telemetry, remote assets, or runtime internet access
+- No cloud accounts, synchronization, telemetry, remote assets, or runtime internet access
 
 ## Run
 

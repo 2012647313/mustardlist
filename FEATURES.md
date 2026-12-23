@@ -120,6 +120,15 @@ Application data is stored in the operating system's standard local application-
 - Hover states, selected-task highlighting, empty-state messages, and drag-and-drop insertion indicators.
 - Dismissible error banner for storage failures.
 
+## Local account lock
+
+- **First launch:** Create a single local account with a username and a password of at least 8 characters.
+- **Unlock:** On every subsequent launch, enter the account password to unlock the app.
+- **Password storage:** Passwords are hashed with Argon2 and a random salt before being stored in the local SQLite database; plaintext passwords are never saved.
+- **Lock now:** Click the avatar in the sidebar header and choose `Lock now` to return to the lock screen immediately.
+- **Change password:** Click the avatar and choose `Change password…`, then confirm the current password and enter the new one.
+- **No recovery:** The account exists only on this computer. Forgetting the password means the local data cannot be unlocked.
+
 ## Deliberate scope
 
-Mustardlist currently has no accounts, cloud synchronization, sharing, collaboration, telemetry, remote assets, or runtime internet access.
+Mustardlist has no cloud accounts, synchronization, sharing, collaboration, telemetry, remote assets, or runtime internet access. The local account lock is stored entirely on the local computer.

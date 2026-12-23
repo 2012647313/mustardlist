@@ -7,8 +7,9 @@ use eframe::egui::{
 };
 use time::{Date, Duration, Month};
 
+use crate::account::{hash_password, prepare_new_account, validate_password, verify_password};
 use crate::domain::{
-    List, Navigation, Snapshot, Subtask, Todo, friendly_due_date, sort_tasks, today_date,
+    Account, List, Navigation, Snapshot, Subtask, Todo, friendly_due_date, sort_tasks, today_date,
     today_string, tomorrow_string, week_end_string,
 };
 use crate::storage::Storage;
@@ -40,6 +41,13 @@ enum ListMenuAction {
 enum DragPayload {
     List(String),
     Task(String),
+}
+
+/// 账户界面的两种状态：首次创建账户，或输入密码解锁已存在的账户。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AuthView {
+    Setup,
+    Lock,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -237,13 +245,39 @@ pub struct Mustardlist {
     focus_search: bool,
     background_choice: BackgroundChoice,
     backgrounds: BackgroundTextures,
+    /// 已创建的本机账户；为 `None` 时界面处于创建账户流程。
+    account: Option<Account>,
+    /// 当前账户界面处于创建还是解锁流程。
+    auth_view: AuthView,
+    /// 是否已通过密码校验进入主界面；为 `false` 时只渲染账户界面。
+    unlocked: bool,
+    /// 是否需要在下一帧把输入焦点交给账户界面的输入框。
+    focus_auth: bool,
+    /// 创建账户时输入的用户名。
+    auth_username: String,
+    /// 创建或解锁时输入的密码明文，提交后立即清空。
+    auth_password: String,
+    /// 创建账户时再次输入的确认密码明文，提交后立即清空。
+    auth_confirm: String,
+    /// 账户界面的校验或存储错误提示。
+    auth_error: Option<String>,
+    /// 是否显示修改密码窗口。
+    show_change_password: bool,
+    /// 修改密码窗口中输入的当前密码明文。
+    current_password: String,
+    /// 修改密码窗口中输入的新密码明文。
+    new_password: String,
+    /// 修改密码窗口中输入的确认新密码明文。
+    confirm_new_password: String,
+    /// 修改密码窗口中的错误提示。
+    change_password_error: Option<String>,
 }
 
 impl Mustardlist {
     pub fn new(creation_context: &eframe::CreationContext<'_>) -> Self {
         theme::configure(&creation_context.egui_ctx);
 
-        let (storage, startup_error) = match Storage::open_default() {
+        let (storage, mut startup_error) = match Storage::open_default() {
             Ok(storage) => (storage, None),
             Err(error) => {
                 let memory = Storage::open_memory().unwrap_or_else(|fallback_error| {
@@ -256,6 +290,21 @@ impl Mustardlist {
                     )),
                 )
             }
+        };
+
+        let account = match storage.load_account() {
+            Ok(account) => account,
+            Err(error) => {
+                if startup_error.is_none() {
+                    startup_error = Some(error.to_string());
+                }
+                None
+            }
+        };
+        let auth_view = if account.is_some() {
+            AuthView::Lock
+        } else {
+            AuthView::Setup
         };
 
         let snapshot = storage.load().unwrap_or_default();
@@ -291,6 +340,365 @@ impl Mustardlist {
             focus_search: false,
             background_choice,
             backgrounds,
+            account,
+            auth_view,
+            unlocked: false,
+            focus_auth: true,
+            auth_username: String::new(),
+            auth_password: String::new(),
+            auth_confirm: String::new(),
+            auth_error: None,
+            show_change_password: false,
+            current_password: String::new(),
+            new_password: String::new(),
+            confirm_new_password: String::new(),
+            change_password_error: None,
+        }
+    }
+
+    /// 渲染账户创建/解锁界面。未解锁时主界面与数据都不会显示。
+    fn auth_screen(&mut self, ui: &mut Ui) {
+        let setup = self.auth_view == AuthView::Setup;
+        egui::Area::new(Id::new("account_auth_screen"))
+            .anchor(Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .order(egui::Order::Foreground)
+            .show(ui.ctx(), |ui| {
+                Frame::new()
+                    .fill(Color32::from_rgb(250, 250, 248))
+                    .stroke(Stroke::new(1.0, Color32::from_rgb(205, 210, 212)))
+                    .corner_radius(6)
+                    .inner_margin(Margin::same(24))
+                    .shadow(egui::Shadow {
+                        offset: [0, 6],
+                        blur: 24,
+                        spread: 0,
+                        color: Color32::from_rgba_unmultiplied(10, 20, 24, 90),
+                    })
+                    .show(ui, |ui| {
+                        ui.set_min_width(300.0);
+                        ui.set_max_width(300.0);
+                        ui.vertical_centered(|ui| {
+                            ui.label(
+                                RichText::new("Mustardlist")
+                                    .size(20.0)
+                                    .strong()
+                                    .color(theme::INK),
+                            );
+                        });
+                        ui.add_space(4.0);
+                        let heading = if setup {
+                            "Create your local account"
+                        } else {
+                            "Unlock Mustardlist"
+                        };
+                        ui.vertical_centered(|ui| {
+                            ui.label(RichText::new(heading).size(13.0).color(theme::MUTED));
+                        });
+                        ui.add_space(14.0);
+
+                        let username_response = if setup {
+                            field_label(ui, "USERNAME");
+                            let response = ui.add(
+                                TextEdit::singleline(&mut self.auth_username)
+                                    .id_salt("auth_username")
+                                    .hint_text("Your name")
+                                    .font(FontId::proportional(13.0))
+                                    .desired_width(f32::INFINITY)
+                                    .vertical_align(Align::Center)
+                                    .margin(Margin::symmetric(8, 6)),
+                            );
+                            ui.add_space(8.0);
+                            Some(response)
+                        } else {
+                            if let Some(account) = &self.account {
+                                ui.vertical_centered(|ui| {
+                                    ui.label(
+                                        RichText::new(format!("Signed in as {}", account.username))
+                                            .size(12.0)
+                                            .color(theme::MUTED),
+                                    );
+                                });
+                                ui.add_space(8.0);
+                            }
+                            None
+                        };
+
+                        field_label(ui, "PASSWORD");
+                        let password_response = password_field(
+                            ui,
+                            &mut self.auth_password,
+                            "auth_password",
+                            if setup { "At least 8 characters" } else { "" },
+                        );
+                        let confirm_response = if setup {
+                            ui.add_space(8.0);
+                            field_label(ui, "CONFIRM PASSWORD");
+                            Some(password_field(
+                                ui,
+                                &mut self.auth_confirm,
+                                "auth_confirm",
+                                "Repeat your password",
+                            ))
+                        } else {
+                            None
+                        };
+
+                        if self.focus_auth {
+                            match &username_response {
+                                Some(response) => response.request_focus(),
+                                None => password_response.request_focus(),
+                            }
+                            self.focus_auth = false;
+                        }
+
+                        if let Some(error) = &self.auth_error {
+                            ui.add_space(8.0);
+                            ui.label(
+                                RichText::new(error)
+                                    .size(12.0)
+                                    .color(Color32::from_rgb(166, 42, 34)),
+                            );
+                        }
+
+                        ui.add_space(14.0);
+                        let action = if setup { "Create account" } else { "Unlock" };
+                        let submitted = ui
+                            .add_sized(
+                                [ui.available_width(), 34.0],
+                                egui::Button::new(RichText::new(action).size(13.0).color(Color32::WHITE))
+                                    .fill(theme::BLUE)
+                                    .corner_radius(4),
+                            )
+                            .clicked();
+                        if setup {
+                            ui.add_space(8.0);
+                            ui.label(
+                                RichText::new(
+                                    "Stored only on this computer. If you forget this password, your local data cannot be recovered.",
+                                )
+                                .size(11.0)
+                                .color(theme::MUTED),
+                            );
+                        }
+                        let enter_pressed =
+                            ui.input(|input| input.key_pressed(Key::Enter));
+                        let mut submit = submitted;
+                        if let Some(confirm) = &confirm_response {
+                            if confirm.lost_focus() && enter_pressed {
+                                submit = true;
+                            }
+                            if password_response.lost_focus() && enter_pressed {
+                                confirm.request_focus();
+                                submit = false;
+                            }
+                        } else if password_response.lost_focus() && enter_pressed {
+                            submit = true;
+                        }
+                        if submit {
+                            self.submit_auth();
+                        }
+                    });
+            });
+    }
+
+    /// 处理账户界面的提交动作：创建账户时校验并保存哈希，解锁时校验密码。
+    fn submit_auth(&mut self) {
+        match self.auth_view {
+            AuthView::Setup => {
+                match prepare_new_account(
+                    &self.auth_username,
+                    &self.auth_password,
+                    &self.auth_confirm,
+                ) {
+                    Ok((username, password_hash)) => {
+                        let account = Account {
+                            username,
+                            password_hash,
+                        };
+                        match self.storage.save_account(&account) {
+                            Ok(()) => {
+                                self.account = Some(account);
+                                self.unlocked = true;
+                                self.error = None;
+                                self.clear_auth_inputs();
+                            }
+                            Err(error) => {
+                                self.auth_error =
+                                    Some(format!("Could not save the account: {error}"));
+                            }
+                        }
+                    }
+                    Err(error) => self.auth_error = Some(error.to_string()),
+                }
+            }
+            AuthView::Lock => {
+                let Some(account) = self.account.clone() else {
+                    self.auth_view = AuthView::Setup;
+                    self.auth_error = Some(String::from(
+                        "No local account found. Create one to continue.",
+                    ));
+                    self.focus_auth = true;
+                    return;
+                };
+                if verify_password(&self.auth_password, &account.password_hash) {
+                    self.unlocked = true;
+                    self.error = None;
+                    self.clear_auth_inputs();
+                } else {
+                    self.auth_error = Some(String::from("Incorrect password. Try again."));
+                    self.auth_password.clear();
+                    self.focus_auth = true;
+                }
+            }
+        }
+    }
+
+    /// 清空账户界面输入的用户名与密码明文，并清除账户界面错误提示。
+    fn clear_auth_inputs(&mut self) {
+        self.auth_username.clear();
+        self.auth_password.clear();
+        self.auth_confirm.clear();
+        self.auth_error = None;
+    }
+
+    /// 立即锁定应用：回到解锁界面并清空所有密码输入框。
+    fn lock_now(&mut self) {
+        self.unlocked = false;
+        self.auth_view = AuthView::Lock;
+        self.focus_auth = true;
+        self.selected_task = None;
+        self.show_change_password = false;
+        self.clear_auth_inputs();
+        self.clear_change_password_inputs();
+    }
+
+    /// 清空修改密码窗口中的三个密码输入框与错误提示。
+    fn clear_change_password_inputs(&mut self) {
+        self.current_password.clear();
+        self.new_password.clear();
+        self.confirm_new_password.clear();
+        self.change_password_error = None;
+    }
+
+    /// 渲染修改密码窗口，校验当前密码后保存新的 Argon2 哈希。
+    fn change_password_window(&mut self, context: &egui::Context) {
+        if !self.show_change_password {
+            return;
+        }
+        let mut open = true;
+        let mut close = false;
+        egui::Window::new("Change password")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .open(&mut open)
+            .show(context, |ui| {
+                ui.set_min_width(280.0);
+                field_label(ui, "CURRENT PASSWORD");
+                password_field(
+                    ui,
+                    &mut self.current_password,
+                    "change_current_password",
+                    "Current password",
+                );
+                ui.add_space(8.0);
+                field_label(ui, "NEW PASSWORD");
+                password_field(
+                    ui,
+                    &mut self.new_password,
+                    "change_new_password",
+                    "At least 8 characters",
+                );
+                ui.add_space(8.0);
+                field_label(ui, "CONFIRM NEW PASSWORD");
+                password_field(
+                    ui,
+                    &mut self.confirm_new_password,
+                    "change_confirm_password",
+                    "Repeat the new password",
+                );
+                if let Some(error) = &self.change_password_error {
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new(error)
+                            .size(12.0)
+                            .color(Color32::from_rgb(166, 42, 34)),
+                    );
+                }
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_sized(
+                            [140.0, 30.0],
+                            egui::Button::new(
+                                RichText::new("Update password").color(Color32::WHITE),
+                            )
+                            .fill(theme::BLUE)
+                            .corner_radius(4),
+                        )
+                        .clicked()
+                        && self.try_update_password()
+                    {
+                        close = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        close = true;
+                    }
+                });
+                if ui.input(|input| input.key_pressed(Key::Enter)) && self.try_update_password() {
+                    close = true;
+                }
+            });
+        if close || !open {
+            self.show_change_password = false;
+            self.clear_change_password_inputs();
+        }
+    }
+
+    /// 校验当前密码、新密码与确认密码，成功后写入新哈希并返回 `true`。
+    fn try_update_password(&mut self) -> bool {
+        let Some(account) = self.account.clone() else {
+            self.change_password_error = Some(String::from("No local account found."));
+            return false;
+        };
+        if !verify_password(&self.current_password, &account.password_hash) {
+            self.change_password_error = Some(String::from("Current password is incorrect."));
+            return false;
+        }
+        if let Err(error) = validate_password(&self.new_password) {
+            self.change_password_error = Some(error.to_string());
+            return false;
+        }
+        if self.new_password != self.confirm_new_password {
+            self.change_password_error = Some(String::from("New passwords do not match."));
+            return false;
+        }
+        if self.new_password == self.current_password {
+            self.change_password_error = Some(String::from(
+                "New password must be different from the current password.",
+            ));
+            return false;
+        }
+        match hash_password(&self.new_password) {
+            Ok(password_hash) => match self.storage.update_account_password(&password_hash) {
+                Ok(()) => {
+                    self.account = Some(Account {
+                        username: account.username,
+                        password_hash,
+                    });
+                    self.clear_change_password_inputs();
+                    true
+                }
+                Err(error) => {
+                    self.change_password_error =
+                        Some(format!("Could not update the password: {error}"));
+                    false
+                }
+            },
+            Err(error) => {
+                self.change_password_error = Some(error.to_string());
+                false
+            }
         }
     }
 
@@ -334,6 +742,8 @@ impl Mustardlist {
     fn sidebar_header(&mut self, ui: &mut Ui) {
         let width = ui.available_width();
         let (rect, _) = ui.allocate_exact_size(egui::vec2(width, HEADER_HEIGHT), Sense::hover());
+        let avatar = Rect::from_min_size(rect.min + egui::vec2(10.0, 8.5), egui::vec2(25.0, 25.0));
+        let account_response = ui.interact(avatar, Id::new("account_menu"), Sense::click());
         let painter = ui.painter();
         painter.rect_filled(rect, 0, Color32::from_rgba_unmultiplied(250, 250, 248, 248));
         painter.line_segment(
@@ -341,18 +751,30 @@ impl Mustardlist {
             Stroke::new(1.0, Color32::from_rgb(205, 210, 212)),
         );
 
-        let avatar = Rect::from_min_size(rect.min + egui::vec2(10.0, 8.5), egui::vec2(25.0, 25.0));
         painter.rect(
             avatar,
             3,
             Color32::from_rgb(47, 126, 165),
-            Stroke::new(1.0, Color32::from_rgb(36, 99, 132)),
+            Stroke::new(
+                1.0,
+                if account_response.hovered() {
+                    Color32::WHITE
+                } else {
+                    Color32::from_rgb(36, 99, 132)
+                },
+            ),
             StrokeKind::Inside,
         );
+        let initial = self
+            .account
+            .as_ref()
+            .and_then(|account| account.username.chars().next())
+            .map(|character| character.to_uppercase().to_string())
+            .unwrap_or_else(|| String::from("M"));
         painter.text(
             avatar.center(),
             Align2::CENTER_CENTER,
-            "M",
+            &initial,
             FontId::proportional(12.0),
             Color32::WHITE,
         );
@@ -376,6 +798,39 @@ impl Mustardlist {
         if search_response.clicked() {
             self.show_search = true;
             self.focus_search = true;
+        }
+
+        let username = self
+            .account
+            .as_ref()
+            .map(|account| account.username.clone())
+            .unwrap_or_default();
+        let mut change_password = false;
+        let mut lock_now = false;
+        let account_button = account_response.on_hover_text(format!("Account: {username}"));
+        Popup::menu(&account_button)
+            .id(account_button.id.with("account_menu_popup"))
+            .width(180.0)
+            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.set_min_width(164.0);
+                ui.label(RichText::new(&username).strong().color(theme::INK));
+                ui.separator();
+                if ui.button("Change password…").clicked() {
+                    change_password = true;
+                    ui.close();
+                }
+                if ui.button("Lock now").clicked() {
+                    lock_now = true;
+                    ui.close();
+                }
+            });
+        if change_password {
+            self.show_change_password = true;
+            self.clear_change_password_inputs();
+        }
+        if lock_now {
+            self.lock_now();
         }
     }
 
@@ -1865,6 +2320,13 @@ impl Mustardlist {
 
 impl eframe::App for Mustardlist {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        if !self.unlocked {
+            egui::CentralPanel::no_frame()
+                .frame(Frame::new().fill(Color32::from_rgb(37, 91, 105)))
+                .show(ui, |ui| self.auth_screen(ui));
+            return;
+        }
+
         self.handle_shortcuts(ui);
 
         egui::Panel::left("mustardlist_sidebar")
@@ -1874,11 +2336,37 @@ impl eframe::App for Mustardlist {
             .show(ui, |ui| self.sidebar(ui));
 
         egui::CentralPanel::no_frame().show(ui, |ui| self.workspace(ui));
+        self.change_password_window(ui.ctx());
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         Color32::from_rgb(37, 91, 105).to_normalized_gamma_f32()
     }
+}
+
+/// 绘制账户界面/修改密码窗口里的小号字段标题。
+fn field_label(ui: &mut Ui, label: &str) {
+    ui.label(
+        RichText::new(label)
+            .size(11.0)
+            .strong()
+            .color(Color32::from_rgb(82, 76, 71)),
+    );
+    ui.add_space(3.0);
+}
+
+/// 绘制带掩码的密码输入框，宽度铺满可用区域。
+fn password_field(ui: &mut Ui, value: &mut String, id: &str, hint: &str) -> Response {
+    ui.add(
+        TextEdit::singleline(value)
+            .id_salt(id)
+            .password(true)
+            .hint_text(hint)
+            .font(FontId::proportional(13.0))
+            .desired_width(f32::INFINITY)
+            .vertical_align(Align::Center)
+            .margin(Margin::symmetric(8, 6)),
+    )
 }
 
 fn background_setting_key(navigation: &Navigation) -> String {

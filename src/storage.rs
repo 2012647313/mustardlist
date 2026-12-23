@@ -6,9 +6,9 @@ use directories::ProjectDirs;
 use rusqlite::{Connection, OptionalExtension, params};
 use thiserror::Error;
 
-use crate::domain::{List, Snapshot, Subtask, Todo, today_string, unix_timestamp};
+use crate::domain::{Account, List, Snapshot, Subtask, Todo, today_string, unix_timestamp};
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 #[derive(Debug, Error)]
 pub enum StorageError {
@@ -226,6 +226,44 @@ impl Storage {
         Ok(())
     }
 
+    /// 读取本机唯一账户（表内固定 id = 1）；尚未创建账户时返回 `None`。
+    pub fn load_account(&self) -> Result<Option<Account>, StorageError> {
+        Ok(self
+            .connection
+            .query_row(
+                "SELECT username, password_hash FROM account WHERE id = 1",
+                [],
+                |row| {
+                    Ok(Account {
+                        username: row.get(0)?,
+                        password_hash: row.get(1)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// 保存本机唯一账户（新增或覆盖 id = 1 的那一行），仅接受已哈希的密码字符串。
+    pub fn save_account(&self, account: &Account) -> Result<(), StorageError> {
+        self.connection.execute(
+            "INSERT INTO account (id, username, password_hash, created_at, updated_at)
+             VALUES (1, ?1, ?2, ?3, ?3)
+             ON CONFLICT(id) DO UPDATE SET username = excluded.username,
+                password_hash = excluded.password_hash, updated_at = excluded.updated_at",
+            params![account.username, account.password_hash, unix_timestamp()],
+        )?;
+        Ok(())
+    }
+
+    /// 更新本机唯一账户的密码哈希与更新时间；账户不存在时不做任何修改。
+    pub fn update_account_password(&self, password_hash: &str) -> Result<(), StorageError> {
+        self.connection.execute(
+            "UPDATE account SET password_hash = ?1, updated_at = ?2 WHERE id = 1",
+            params![password_hash, unix_timestamp()],
+        )?;
+        Ok(())
+    }
+
     pub fn load_setting(&self, key: &str) -> Result<Option<String>, StorageError> {
         Ok(self
             .connection
@@ -292,6 +330,13 @@ impl Storage {
              CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS account (
+                id INTEGER PRIMARY KEY CHECK(id = 1),
+                username TEXT NOT NULL CHECK(length(trim(username)) > 0),
+                password_hash TEXT NOT NULL CHECK(length(password_hash) > 0),
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
              );",
         )?;
 
@@ -543,6 +588,43 @@ mod tests {
         let snapshot = storage.load().expect("migrated data loads");
         assert_eq!(snapshot.lists.len(), 1);
         assert!(!snapshot.lists[0].archived);
+    }
+
+    #[test]
+    fn account_persists_and_password_hash_can_be_updated() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let path = directory.path().join("mustardlist.db");
+        let storage = Storage::open(&path).expect("database opens");
+        assert!(
+            storage
+                .load_account()
+                .expect("account query works")
+                .is_none()
+        );
+
+        let account = Account {
+            username: String::from("Alice"),
+            password_hash: String::from("first-hash"),
+        };
+        storage.save_account(&account).expect("account saves");
+        drop(storage);
+
+        let storage = Storage::open(&path).expect("database reopens");
+        let loaded = storage
+            .load_account()
+            .expect("account query works")
+            .expect("account exists");
+        assert_eq!(loaded, account);
+
+        storage
+            .update_account_password("second-hash")
+            .expect("password hash updates");
+        let updated = storage
+            .load_account()
+            .expect("account query works")
+            .expect("account exists");
+        assert_eq!(updated.username, "Alice");
+        assert_eq!(updated.password_hash, "second-hash");
     }
 
     #[test]
