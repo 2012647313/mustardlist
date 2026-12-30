@@ -5,8 +5,27 @@ This guide explains how to use the features described in [FEATURES.md](FEATURES.
 ## Getting started
 
 1. Launch Mustardlist.
-2. On the first launch, use the sample lists and Inbox tasks to explore the interface, or select a list from the sidebar.
-3. Confirm that the `OFFLINE` label is visible in the sidebar. Your data is stored locally and is saved automatically.
+2. On the first launch, create your local account: enter a username, a password of at least 8 characters, and confirm the password. The password is hashed with Argon2 and stored only on this computer.
+3. On later launches, enter the account password on the `Unlock Mustardlist` screen to open the app.
+4. Use the sample lists and Inbox tasks to explore the interface, or select a list from the sidebar.
+5. Confirm that the `OFFLINE` label is visible in the sidebar. Your data is stored locally and is saved automatically.
+
+## Account and lock
+
+### Lock the app
+
+1. Click the avatar in the top-left of the sidebar.
+2. Select `Lock now`.
+3. Enter your password to unlock again.
+
+### Change the password
+
+1. Click the avatar in the top-left of the sidebar.
+2. Select `Change password…`.
+3. Enter the current password, the new password, and confirm the new password.
+4. Click `Update password`.
+
+If you forget the password, the local data cannot be unlocked or recovered; Mustardlist stores no password recovery information.
 
 ## Add and manage tasks
 
@@ -191,7 +210,7 @@ The picker includes gradients, solid/paper styles, and bundled image backgrounds
 ## Local data and offline behavior
 
 1. Use Mustardlist normally; tasks, lists, notes, dates, stars, ordering, selected view, and backgrounds save automatically.
-2. No account or network connection is required.
+2. No network connection is required; the local account is stored in the same local SQLite database.
 3. If the database cannot be opened, read the error banner at the top of the workspace. Mustardlist uses temporary in-memory storage for that session, so changes made during the fallback session are not durable.
 4. Dismiss the error banner with its `×` button after reviewing it.
 

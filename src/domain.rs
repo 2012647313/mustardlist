@@ -3,6 +3,15 @@ use std::cmp::Ordering;
 use time::{Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
+/// 本机单一账户信息，只保存用户名和密码哈希，不保存明文密码。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    /// 登录界面与侧边栏账户菜单中显示的用户名。
+    pub username: String,
+    /// Argon2 PHC 格式的密码哈希字符串，用于解锁校验与修改密码。
+    pub password_hash: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct List {
     pub id: String,

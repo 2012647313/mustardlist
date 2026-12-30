@@ -1,6 +1,6 @@
 [package]
 name = "mustardlist"
-version = "0.1.0"
+version = "0.1.2"
 edition = "2024"
 description = "A calm, offline-first desktop todo list inspired by classic Wunderlist"
 license = "MIT"
@@ -17,6 +17,7 @@ icons = [
 license-file = "LICENSE"
 
 [dependencies]
+argon2 = { version = "0.5", features = ["std"] }
 directories = "6.0"
 eframe = "0.36.1"
 image = { version = "0.25", default-features = false, features = ["png"] }
